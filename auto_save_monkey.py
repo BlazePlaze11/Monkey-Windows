@@ -82,6 +82,9 @@ def is_save_dialog(hwnd):
     try:
         class_name = win32gui.GetClassName(hwnd)
         title = win32gui.GetWindowText(hwnd).lower()
+        # Ignore the "Confirm Save As" overwrite popup so it doesn't re-trigger
+        if "confirm" in title:
+            return False
         if class_name == "#32770" and any(word in title for word in ("save", "export")):
             return True
         if title in ("save as", "save", "save file", "export"):
@@ -89,6 +92,15 @@ def is_save_dialog(hwnd):
     except Exception:
         pass
     return False
+
+def is_confirm_popup_open():
+    """Checks if Windows popped up a 'Confirm Save As' overwrite prompt."""
+    try:
+        fg_hwnd = win32gui.GetForegroundWindow()
+        fg_title = win32gui.GetWindowText(fg_hwnd).lower()
+        return "confirm" in fg_title or "replace" in fg_title
+    except Exception:
+        return False
 
 def run_watcher(is_running):
     pythoncom.CoInitialize()
@@ -120,12 +132,14 @@ def run_watcher(is_running):
                                 time.sleep(0.15)
                                 pyautogui.hotkey('ctrl', 'v')
                                 pyautogui.press('enter')
-                                time.sleep(0.45)  # Give OneDrive/folders time to load
+                                time.sleep(0.45)
 
-                                # Trigger the Save button directly (Alt + S), with Enter fallback
+                                # Click the Save button directly (Alt + S)
                                 pyautogui.hotkey('alt', 's')
-                                time.sleep(0.15)
-                                if win32gui.IsWindow(save_dialog_hwnd):
+                                time.sleep(0.2)
+
+                                # Only use the fallback if the Save dialog is STILL open AND no overwrite popup appeared
+                                if win32gui.IsWindow(save_dialog_hwnd) and not is_confirm_popup_open():
                                     pyautogui.hotkey('alt', 'n')
                                     time.sleep(0.1)
                                     pyautogui.press('enter')
